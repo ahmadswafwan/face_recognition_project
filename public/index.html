@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Attendance Dashboard</title>
+  <style>
+    :root {
+      --primary: #366842;   /* Dark Green */
+      --accent: #ffc803;    /* Yellow-Gold */
+      --present: #28a745;   /* Green */
+      --absent: #dc3545;    /* Red */
+      --bg-light: #fdfdf7;
+      --text-dark: #333;
+    }
+
+    body {
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(135deg, var(--bg-light), #fffdf2);
+      color: var(--text-dark);
+    }
+
+    header {
+      background: linear-gradient(135deg, var(--primary), #254a2e);
+      color: var(--accent);
+      padding: 18px;
+      text-align: center;
+      font-size: 26px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      padding: 15px;
+      background: #ffffffdd;
+      backdrop-filter: blur(6px);
+      border-bottom: 2px solid #ddd;
+      position: sticky;
+      top: 70px;
+      z-index: 999;
+    }
+
+    .controls input,
+    .controls select {
+      padding: 10px 12px;
+      font-size: 15px;
+      border: 1px solid #bbb;
+      border-radius: 8px;
+      outline: none;
+      transition: 0.2s ease-in-out;
+    }
+
+    .controls input:focus,
+    .controls select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 6px rgba(255, 200, 3, 0.6);
+    }
+
+    .card {
+      width: 95%;
+      margin: 25px auto;
+      background: #fff;
+      border-radius: 14px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+      overflow-x: auto; /* ✅ table scroll on small screens */
+      padding: 15px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 600px;
+    }
+
+    table thead {
+      background: var(--primary);
+      color: var(--accent);
+    }
+
+    table th, table td {
+      padding: 14px 12px;
+      text-align: center;
+      border-bottom: 1px solid #eee;
+      font-size: 15px;
+    }
+
+    table tbody tr:nth-child(even) {
+      background: #fdfaf1;
+    }
+
+    table tbody tr:hover {
+      background: #fff7db;
+    }
+
+    .status-present {
+      background: var(--present);
+      color: white;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .status-absent {
+      background: var(--absent);
+      color: white;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .empty-msg {
+      text-align: center;
+      color: #666;
+      font-size: 16px;
+      margin: 20px;
+    }
+
+    .loader {
+      border: 5px solid #f3f3f3;
+      border-top: 5px solid var(--accent);
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 40px auto;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    footer {
+      text-align: center;
+      padding: 15px;
+      font-size: 14px;
+      color: var(--primary);
+      margin-top: 20px;
+    }
+
+    /* ✅ Responsive Tweaks */
+    @media (max-width: 768px) {
+      header { font-size: 22px; padding: 14px; }
+      .controls { flex-direction: column; align-items: stretch; }
+      table th, table td { font-size: 13px; padding: 10px; }
+    }
+
+    @media (max-width: 480px) {
+      header { font-size: 20px; }
+      .controls input, .controls select { font-size: 14px; padding: 8px; }
+      .status-present, .status-absent { font-size: 12px; padding: 4px 10px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+   Attendance Dashboard
+  </header>
+
+  <div class="controls">
+    <input type="text" id="searchInput" placeholder="Search by name...">
+    <input type="date" id="dateFilter">
+    <select id="periodFilter">
+      <option value="">Select Period</option>
+    </select>
+  </div>
+
+  <div id="loader" class="loader"></div>
+  <div id="emptyMsg" class="empty-msg" style="display:none;">No attendance records found.</div>
+
+  <div class="card">
+    <table id="attendanceTable" style="display:none;">
+      <thead>
+        <tr>
+          <th>Student Name</th>
+          <th>Date</th>
+          <th>Time</th>
+          <th>Period</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <footer>
+    © 2025 Attendance System | Ahmad Swafwan
+  </footer>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
+  import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCoMO_czCsdcQYE1pKJuDtxyA0zDVHDD00",
+    authDomain: "facerecognitionattendanc-a3324.firebaseapp.com",
+    databaseURL: "https://facerecognitionattendanc-a3324-default-rtdb.firebaseio.com",
+    projectId: "facerecognitionattendanc-a3324",
+    storageBucket: "facerecognitionattendanc-a3324.firebasestorage.app",
+    messagingSenderId: "1042457932210",
+    appId: "1:1042457932210:web:d2d2f4cc46644f099034ab"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const attendanceRef = ref(db, "Attendance");
+
+  const tbody = document.querySelector("#attendanceTable tbody");
+  const searchInput = document.getElementById("searchInput");
+  const dateFilter = document.getElementById("dateFilter");
+  const periodFilter = document.getElementById("periodFilter");
+  const loader = document.getElementById("loader");
+  const table = document.getElementById("attendanceTable");
+  const emptyMsg = document.getElementById("emptyMsg");
+
+  let attendanceData = [];
+  let periodSet = new Set();
+
+  // ✅ Helper: Convert raw date into ISO (YYYY-MM-DD)
+  function toISO(dateStr) {
+    if (!dateStr) return "";
+    const s = String(dateStr).trim();
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    let m = s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+
+    m = s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{2})$/);
+    if (m) {
+      let year = m[3].length === 2 ? "20" + m[3] : m[3];
+      return `${year}-${m[1]}-${m[2]}`;
+    }
+
+    m = s.match(/^(\d{4})[\/.](\d{2})[\/.](\d{2})$/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+
+    const d = new Date(s);
+    return !isNaN(d) ? d.toISOString().slice(0,10) : "";
+  }
+
+  function isoToDisplay(iso) {
+    if (!iso) return "";
+    const [y,m,d] = iso.split("-");
+    return `${d}-${m}-${y}`;
+  }
+
+  // ✅ Set default date filter to today
+  function setTodayAsDefault() {
+    const todayISO = new Date().toISOString().slice(0,10);
+    dateFilter.value = todayISO;
+  }
+  setTodayAsDefault(); // run immediately on load
+
+  onValue(attendanceRef, (snapshot) => {
+    const data = snapshot.val();
+    attendanceData = [];
+    periodSet.clear();
+
+    if (data) {
+      for (let dateKey in data) {
+        for (let period in data[dateKey]) {
+          periodSet.add(period);
+
+          for (let student in data[dateKey][period]) {
+            const rec = data[dateKey][period][student] || {};
+            const rawDate = rec.Date || dateKey;
+
+            attendanceData.push({
+              ...rec,
+              DateISO: toISO(rawDate),
+              Period: rec.Period || period,
+              _DateRaw: rawDate
+            });
+          }
+        }
+      }
+    }
+
+    updatePeriodDropdown();
+    renderTable();
+    loader.style.display = "none";
+    table.style.display = "table";
+  });
+
+  function updatePeriodDropdown() {
+    periodFilter.innerHTML = `<option value="">All Periods</option>`;
+    [...periodSet].sort().forEach(period => {
+      const opt = document.createElement("option");
+      opt.value = period;
+      opt.textContent = period;
+      periodFilter.appendChild(opt);
+    });
+  }
+
+  function renderTable() {
+    const searchText = (searchInput.value || "").toLowerCase();
+    const selectedPeriod = periodFilter.value || "";
+    const selectedDateISO = toISO(dateFilter.value || "");
+
+    tbody.innerHTML = "";
+
+    const filtered = attendanceData.filter(rec =>
+      (!searchText || (rec.Name || "").toLowerCase().includes(searchText)) &&
+      (!selectedPeriod || rec.Period === selectedPeriod) &&
+      (!selectedDateISO || rec.DateISO === selectedDateISO)
+    );
+
+    if (filtered.length === 0) {
+      emptyMsg.style.display = "block";
+      return;
+    } else {
+      emptyMsg.style.display = "none";
+    }
+
+    filtered.forEach(rec => {
+      const statusClass = rec.Status === "Present" ? "status-present" : "status-absent";
+      const row = `
+        <tr>
+          <td>${rec.Name || ""}</td>
+          <td>${isoToDisplay(rec.DateISO)}</td>
+          <td>${rec.Time || ""}</td>
+          <td>${rec.Period || ""}</td>
+          <td><span class="${statusClass}">${rec.Status || ""}</span></td>
+        </tr>
+      `;
+      tbody.insertAdjacentHTML("beforeend", row);
+    });
+  }
+
+  searchInput.addEventListener("input", renderTable);
+  dateFilter.addEventListener("change", renderTable);
+  periodFilter.addEventListener("change", renderTable);
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Environment folders
+.venv/
+.venvl/
+
+# Sensitive files
+firebase_credentials.json
+credentials.json
+encodings.pkl
+*.env
